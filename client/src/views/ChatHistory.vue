@@ -162,7 +162,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 对话历史页面
  * 展示用户的历史问答记录，支持按知识库 / 反馈筛选（管理员可再按提问者筛选）和查看详情
@@ -170,24 +170,37 @@
  */
 import { ref, reactive, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
-import { getChatHistory } from '../api/chat'
+import { getChatHistory, type ChatHistoryParams } from '../api/chat'
 import { getAllKB } from '../api/knowledge'
 import { getUserOptions } from '../api/user'
 import { useUserStore } from '../stores/user'
 import { renderMarkdown, CITE_CLASS } from '../utils/markdown'
+import type { ChatHistory, KnowledgeBase, UserOption } from '../types'
+
+/** 下拉筛选项的值：选中时是数字，清空后可能为 null 或空串 */
+type SelectValue = number | null | ''
+
+/** 筛选条件 */
+interface ChatQueryParams {
+  page: number
+  page_size: number
+  kb_id: SelectValue
+  feedback: SelectValue
+  user_id: SelectValue
+}
 
 const userStore = useUserStore()
 const { isAdmin } = storeToRefs(userStore)
 
 const loading = ref(false)
 const detailVisible = ref(false)
-const tableData = ref([])
+const tableData = ref<ChatHistory[]>([])
 const total = ref(0)
-const kbOptions = ref([])
-const userOptions = ref([])
-const currentChat = ref(null)
+const kbOptions = ref<KnowledgeBase[]>([])
+const userOptions = ref<UserOption[]>([])
+const currentChat = ref<ChatHistory | null>(null)
 /** 详情里已展开原文的来源（el-collapse 用数组下标作 name） */
-const activeSources = ref([])
+const activeSources = ref<number[]>([])
 
 /** 详情中的回答按 Markdown 渲染（历史记录里存的是原始 Markdown 文本） */
 const answerHtml = computed(() =>
@@ -198,7 +211,7 @@ const answerHtml = computed(() =>
     : ''
 )
 
-const queryParams = reactive({
+const queryParams = reactive<ChatQueryParams>({
   page: 1,
   page_size: 10,
   kb_id: null,
@@ -213,16 +226,16 @@ const filterSpan = computed(() => (isAdmin.value ? 6 : 8))
  * 组装查询参数
  * 空值（null / 空串）不下发，避免「全部」选项被当成筛选条件传给后端
  */
-function buildParams() {
-  const params = { page: queryParams.page, page_size: queryParams.page_size }
-  if (queryParams.kb_id !== null && queryParams.kb_id !== '') {
+function buildParams(): ChatHistoryParams {
+  const params: ChatHistoryParams = { page: queryParams.page, page_size: queryParams.page_size }
+  if (typeof queryParams.kb_id === 'number') {
     params.kb_id = queryParams.kb_id
   }
-  if (queryParams.feedback !== null && queryParams.feedback !== '') {
+  if (typeof queryParams.feedback === 'number') {
     params.feedback = queryParams.feedback
   }
   // 非管理员不传该参数，后端也只认管理员
-  if (isAdmin.value && queryParams.user_id) {
+  if (isAdmin.value && typeof queryParams.user_id === 'number') {
     params.user_id = queryParams.user_id
   }
   return params
@@ -265,21 +278,24 @@ async function loadList() {
 }
 
 /** 差评行加淡红底色，方便在长列表里快速定位待优化的问答 */
-function rowClassName({ row }) {
+function rowClassName({ row }: { row: ChatHistory }) {
   return row.feedback === -1 ? 'row-dislike' : ''
 }
 
-function showDetail(row) {
+function showDetail(row: ChatHistory) {
   currentChat.value = row
   activeSources.value = []
   detailVisible.value = true
 }
 
 /** 点击回答中的 [来源N] 角标：展开对应来源的原文 */
-function onAnswerClick(e) {
-  const badge = e.target.closest?.(`.${CITE_CLASS}`)
+function onAnswerClick(e: MouseEvent) {
+  const target = e.target as HTMLElement | null
+  const badge = target?.closest(`.${CITE_CLASS}`) as HTMLElement | null
   if (!badge) return
-  const index = Number(badge.dataset.cite)
+  const cite = badge.dataset.cite
+  if (!cite) return
+  const index = Number(cite)
   const sources = currentChat.value?.source_docs || []
   const pos = sources.findIndex((src, i) => (src.index ?? i + 1) === index)
   if (pos === -1 || activeSources.value.includes(pos)) return

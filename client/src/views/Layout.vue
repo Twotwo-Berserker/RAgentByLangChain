@@ -83,7 +83,7 @@
   </el-container>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 后台布局组件
  * 包含侧边栏（根据角色动态显示菜单）、顶部栏和内容区
@@ -102,7 +102,7 @@ const chatStore = useChatStore()
 const isCollapse = ref(false)
 
 /** 处理下拉菜单命令 */
-function handleCommand(command) {
+function handleCommand(command: string | number | object) {
   if (command === 'logout') {
     userStore.logout()
     // 清空本地缓存的对话，避免同一浏览器切换账号时看到上一个用户的问答

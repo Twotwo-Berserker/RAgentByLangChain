@@ -10,7 +10,8 @@
  */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { askQuestionStream, submitFeedback } from '../api/chat'
+import { askQuestionStream, submitFeedback, type ServerError } from '../api/chat'
+import type { ChatMessage, KnowledgeBase } from '../types'
 
 /** sessionStorage 存储键 */
 const STORAGE_KEY = 'chatState'
@@ -18,12 +19,19 @@ const STORAGE_KEY = 'chatState'
 /** 最多缓存的对话条数：一轮问答含来源原文，缓存太多会超出 sessionStorage 配额 */
 const MAX_CACHED_MESSAGES = 40
 
+/** 持久化的会话状态结构 */
+interface SavedChatState {
+  sessionId: string
+  kbId: number | null
+  messages: ChatMessage[]
+}
+
 /** 从 sessionStorage 恢复上次的会话状态 */
-function loadState() {
+function loadState(): SavedChatState | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : null
-  } catch (e) {
+    return raw ? (JSON.parse(raw) as SavedChatState) : null
+  } catch {
     // 数据损坏时忽略，按全新会话处理
     return null
   }
@@ -35,9 +43,9 @@ export const useChatStore = defineStore('chat', () => {
   /** 当前会话ID */
   const sessionId = ref(saved?.sessionId || '')
   /** 当前选中的知识库ID */
-  const kbId = ref(saved?.kbId ?? null)
+  const kbId = ref<number | null>(saved?.kbId ?? null)
   /** 对话消息列表：{ role, content, sources, kbId, kbName, chatId, feedback, feedbackComment } */
-  const messages = ref(saved?.messages || [])
+  const messages = ref<ChatMessage[]>(saved?.messages || [])
   /** 是否正在请求中 */
   const asking = ref(false)
 
@@ -61,7 +69,7 @@ export const useChatStore = defineStore('chat', () => {
         kbId: kbId.value,
         messages: messages.value.slice(-MAX_CACHED_MESSAGES)
       }))
-    } catch (e) {
+    } catch {
       // 存储失败（如超出配额）忽略，不影响正常对话
     }
   }
@@ -75,7 +83,7 @@ export const useChatStore = defineStore('chat', () => {
    *    页面上半截回答卡住不动，而结果其实已经落库——这正是之前"对话框不见了、
    *    过一会儿又能在对话历史里看到结果"的另一半原因。
    */
-  function selectKb(kb) {
+  function selectKb(kb: KnowledgeBase) {
     if (kbId.value === kb.id) return
     kbId.value = kb.id
     persist()
@@ -93,11 +101,11 @@ export const useChatStore = defineStore('chat', () => {
   /**
    * 发送问题并以流式方式写入回答
    * 状态保存在 store 中，因此组件卸载后回答仍会继续写入
-   * @param {string} question 用户问题
-   * @param {object} [kb] 当前知识库，用于记录这条回答是基于哪个知识库的
-   *                      （对话可跨知识库延续，答案上标注来源知识库才不会混淆）
+   * @param question 用户问题
+   * @param kb 当前知识库，用于记录这条回答是基于哪个知识库的
+   *           （对话可跨知识库延续，答案上标注来源知识库才不会混淆）
    */
-  async function sendQuestion(question, kb = null) {
+  async function sendQuestion(question: string, kb: KnowledgeBase | null = null) {
     const targetKbId = kb?.id ?? kbId.value
     if (!question || !targetKbId || asking.value) return
 
@@ -141,13 +149,14 @@ export const useChatStore = defineStore('chat', () => {
     } catch (err) {
       if (seq === streamSeq) {
         const msg = messages.value[aiIndex]
+        const error = err as ServerError
         if (msg) {
-          if (err.code === 401) {
+          if (error.code === 401) {
             // 登录失效：接口层已提示并跳转登录页，这里撤掉占位的空回答
             messages.value.splice(aiIndex, 1)
           } else if (!msg.content) {
-            msg.content = err.fromServer
-              ? err.message
+            msg.content = error.fromServer
+              ? error.message
               : '抱歉，服务出现异常，请稍后重试。'
           }
         }
@@ -162,11 +171,11 @@ export const useChatStore = defineStore('chat', () => {
 
   /**
    * 提交回答反馈（赞 / 踩 / 取消）
-   * @param {number} index 消息在 messages 中的下标
-   * @param {number} value 1-赞，-1-踩，0-取消
-   * @param {string} comment 可选说明
+   * @param index 消息在 messages 中的下标
+   * @param value 1-赞，-1-踩，0-取消
+   * @param comment 可选说明
    */
-  async function sendFeedback(index, value, comment = '') {
+  async function sendFeedback(index: number, value: number, comment = '') {
     const msg = messages.value[index]
     if (!msg || msg.role !== 'ai' || !msg.chatId) return
 

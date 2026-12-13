@@ -45,7 +45,7 @@
         <el-table-column prop="chunk_count" label="分块数" width="80" align="center" />
         <el-table-column prop="status" label="状态" width="120" align="center">
           <template #default="{ row }">
-            <el-tag :type="statusMap[row.status]?.type" size="small">
+            <el-tag :type="statusType(row)" size="small">
               {{ statusText(row) }}
             </el-tag>
           </template>
@@ -111,48 +111,60 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 文档管理页面
  * 支持按知识库筛选文档、上传新文档和删除文档
  */
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, type UploadInstance, type UploadUserFile } from 'element-plus'
 import { Upload } from '@element-plus/icons-vue'
-import { getDocList, uploadDoc, deleteDoc, getDocStatus } from '../api/document'
+import { getDocList, uploadDoc, deleteDoc, getDocStatus, type DocListParams } from '../api/document'
 import { getAllKB } from '../api/knowledge'
+import type { DocStatus, DocumentItem, KnowledgeBase, VectorizeProgress } from '../types'
+
+/** 文档状态展示信息 */
+interface StatusMeta {
+  label: string
+  type: 'warning' | 'success' | 'danger'
+}
 
 const loading = ref(false)
 const uploading = ref(false)
 const uploadVisible = ref(false)
-const tableData = ref([])
+const tableData = ref<DocumentItem[]>([])
 const total = ref(0)
-const kbOptions = ref([])
-const uploadKbId = ref(null)
-const uploadRef = ref(null)
-const fileList = ref([])
+const kbOptions = ref<KnowledgeBase[]>([])
+const uploadKbId = ref<number | null>(null)
+const uploadRef = ref<UploadInstance | null>(null)
+const fileList = ref<UploadUserFile[]>([])
 
 /** 向量化进度：doc_id -> { done, total, stage } */
-const progressMap = reactive({})
+const progressMap = reactive<Record<number, VectorizeProgress | null>>({})
 
 /** 轮询配置：向量化在后台进行，需要轮询状态直到不再有"处理中"的文档 */
 const POLL_INTERVAL = 2000
 const MAX_POLL_ATTEMPTS = 150
-let pollTimer = null
+let pollTimer: ReturnType<typeof setInterval> | null = null
 let pollAttempts = 0
 
 /** 查询参数 */
-const queryParams = reactive({ page: 1, page_size: 10, kb_id: null })
+const queryParams = reactive<DocListParams>({ page: 1, page_size: 10, kb_id: null })
 
 /** 文档状态映射 */
-const statusMap = {
+const statusMap: Record<DocStatus, StatusMeta> = {
   uploading: { label: '处理中', type: 'warning' },
   vectorized: { label: '已就绪', type: 'success' },
   failed: { label: '失败', type: 'danger' }
 }
 
+/** 状态标签类型 */
+function statusType(row: DocumentItem) {
+  return statusMap[row.status]?.type
+}
+
 /** 状态列文案：处理中的文档带上向量化进度 */
-function statusText(row) {
+function statusText(row: DocumentItem) {
   if (row.status !== 'uploading') {
     return statusMap[row.status]?.label ?? row.status
   }
@@ -164,7 +176,7 @@ function statusText(row) {
 }
 
 /** 格式化文件大小 */
-function formatSize(bytes) {
+function formatSize(bytes: number) {
   if (bytes < 1024) return bytes + ' B'
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
@@ -189,7 +201,7 @@ async function loadList() {
 }
 
 /** 是否还有文档在后台处理 */
-function hasProcessing(rows = tableData.value) {
+function hasProcessing(rows: DocumentItem[] = tableData.value) {
   return rows.some(row => row.status === 'uploading')
 }
 
@@ -199,7 +211,7 @@ async function refreshProgress() {
   await Promise.all(pending.map(async row => {
     try {
       const res = await getDocStatus(row.id)
-      progressMap[row.id] = res.data.progress
+      progressMap[row.id] = res.data.progress ?? null
     } catch (err) {
       // 单次进度查询失败不影响轮询主流程
     }
@@ -245,13 +257,14 @@ async function handleUpload() {
   if (!uploadKbId.value) {
     return ElMessage.warning('请选择知识库')
   }
-  if (fileList.value.length === 0) {
+  const file = fileList.value[0]
+  if (!file || !file.raw) {
     return ElMessage.warning('请选择文件')
   }
 
   const formData = new FormData()
-  formData.append('file', fileList.value[0].raw)
-  formData.append('kb_id', uploadKbId.value)
+  formData.append('file', file.raw)
+  formData.append('kb_id', String(uploadKbId.value))
 
   uploading.value = true
   try {
@@ -270,7 +283,7 @@ async function handleUpload() {
 }
 
 /** 删除文档 */
-async function handleDelete(id) {
+async function handleDelete(id: number) {
   await deleteDoc(id)
   ElMessage.success('删除成功')
   delete progressMap[id]

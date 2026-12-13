@@ -99,31 +99,42 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 用户管理页面
  * 管理员可新增、编辑用户，设置角色和启用/禁用状态
  */
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Search, Plus } from '@element-plus/icons-vue'
-import { getUserList, createUser, updateUser } from '../api/user'
+import { getUserList, createUser, updateUser, type UpdateUserPayload, type UserListParams } from '../api/user'
+import type { Role, User } from '../types'
+
+/** 表单数据 */
+interface UserFormData {
+  id: number | null
+  username: string
+  password: string
+  nickname: string
+  role: Role
+  status: number
+}
 
 const loading = ref(false)
 const submitLoading = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
-const tableData = ref([])
+const tableData = ref<User[]>([])
 const total = ref(0)
-const formRef = ref(null)
+const formRef = ref<FormInstance | null>(null)
 
-const queryParams = reactive({ page: 1, page_size: 10, keyword: '' })
+const queryParams = reactive<UserListParams>({ page: 1, page_size: 10, keyword: '' })
 
-const formData = reactive({
+const formData = reactive<UserFormData>({
   id: null, username: '', password: '', nickname: '', role: 'user', status: 1
 })
 
-const rules = {
+const rules: FormRules<UserFormData> = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
   nickname: [{ required: true, message: '请输入昵称', trigger: 'blur' }]
@@ -146,20 +157,25 @@ function handleAdd() {
   dialogVisible.value = true
 }
 
-function handleEdit(row) {
+function handleEdit(row: User) {
   isEdit.value = true
   Object.assign(formData, { id: row.id, username: row.username, password: '', nickname: row.nickname, role: row.role, status: row.status })
   dialogVisible.value = true
 }
 
 async function handleSubmit() {
+  if (!formRef.value) return
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
 
   submitLoading.value = true
   try {
-    if (isEdit.value) {
-      const updateData = { nickname: formData.nickname, role: formData.role, status: formData.status }
+    if (isEdit.value && formData.id !== null) {
+      const updateData: UpdateUserPayload = {
+        nickname: formData.nickname,
+        role: formData.role,
+        status: formData.status
+      }
       if (formData.password) updateData.password = formData.password
       await updateUser(formData.id, updateData)
       ElMessage.success('更新成功')

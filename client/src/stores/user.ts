@@ -4,10 +4,11 @@
  */
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import type { LoginResult, User } from '../types'
 
 export const useUserStore = defineStore('user', () => {
   // 用户信息
-  const userInfo = ref(JSON.parse(localStorage.getItem('userInfo') || 'null'))
+  const userInfo = ref<User | null>(JSON.parse(localStorage.getItem('userInfo') || 'null'))
   // Token
   const token = ref(localStorage.getItem('token') || '')
 
@@ -19,9 +20,9 @@ export const useUserStore = defineStore('user', () => {
 
   /**
    * 设置登录信息
-   * @param {Object} data - 包含token和user的对象
+   * @param data - 包含token和user的对象
    */
-  function setLoginInfo(data) {
+  function setLoginInfo(data: LoginResult) {
     token.value = data.token
     userInfo.value = data.user
     localStorage.setItem('token', data.token)

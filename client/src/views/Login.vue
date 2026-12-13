@@ -51,37 +51,38 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 登录页面
  * 支持用户名密码登录，登录成功后跳转至对应首页
  */
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
-import { login } from '../api/auth'
+import { login, type LoginPayload } from '../api/auth'
 import { useUserStore } from '../stores/user'
 
 const router = useRouter()
 const userStore = useUserStore()
-const formRef = ref(null)
+const formRef = ref<FormInstance | null>(null)
 const loading = ref(false)
 
 /** 登录表单 */
-const loginForm = reactive({
+const loginForm = reactive<LoginPayload>({
   username: '',
   password: ''
 })
 
 /** 表单校验规则 */
-const rules = {
+const rules: FormRules<LoginPayload> = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
 /** 处理登录 */
 async function handleLogin() {
+  if (!formRef.value) return
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
 

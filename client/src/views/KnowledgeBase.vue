@@ -81,32 +81,40 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 知识库管理页面
  * 支持知识库的列表查询、新增、编辑和删除操作
  */
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Search, Plus } from '@element-plus/icons-vue'
-import { getKBList, createKB, updateKB, deleteKB } from '../api/knowledge'
+import { getKBList, createKB, updateKB, deleteKB, type KBListParams } from '../api/knowledge'
+import type { KnowledgeBase } from '../types'
+
+/** 表单数据 */
+interface KBFormData {
+  id: number | null
+  kb_name: string
+  description: string
+}
 
 const loading = ref(false)
 const submitLoading = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
-const tableData = ref([])
+const tableData = ref<KnowledgeBase[]>([])
 const total = ref(0)
-const formRef = ref(null)
+const formRef = ref<FormInstance | null>(null)
 
 /** 查询参数 */
-const queryParams = reactive({ page: 1, page_size: 10, keyword: '' })
+const queryParams = reactive<KBListParams>({ page: 1, page_size: 10, keyword: '' })
 
 /** 表单数据 */
-const formData = reactive({ id: null, kb_name: '', description: '' })
+const formData = reactive<KBFormData>({ id: null, kb_name: '', description: '' })
 
 /** 表单校验 */
-const rules = {
+const rules: FormRules<KBFormData> = {
   kb_name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }]
 }
 
@@ -130,7 +138,7 @@ function handleAdd() {
 }
 
 /** 打开编辑对话框 */
-function handleEdit(row) {
+function handleEdit(row: KnowledgeBase) {
   isEdit.value = true
   Object.assign(formData, { id: row.id, kb_name: row.kb_name, description: row.description })
   dialogVisible.value = true
@@ -138,12 +146,13 @@ function handleEdit(row) {
 
 /** 提交表单 */
 async function handleSubmit() {
+  if (!formRef.value) return
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
 
   submitLoading.value = true
   try {
-    if (isEdit.value) {
+    if (isEdit.value && formData.id !== null) {
       await updateKB(formData.id, formData)
       ElMessage.success('更新成功')
     } else {
@@ -158,7 +167,7 @@ async function handleSubmit() {
 }
 
 /** 删除知识库 */
-async function handleDelete(id) {
+async function handleDelete(id: number) {
   await deleteKB(id)
   ElMessage.success('删除成功')
   loadList()

@@ -108,7 +108,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 对话消息气泡组件
  * 区分用户消息和AI回答，AI回答支持：
@@ -118,16 +118,21 @@
  */
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { UserFilled, Monitor, CaretTop, CaretBottom } from '@element-plus/icons-vue'
-import { renderMarkdown, CITE_CLASS } from '../utils/markdown'
+import { renderMarkdown, CITE_CLASS, type RenderResult } from '../utils/markdown'
+import type { ChatMessage, SourceDoc } from '../types'
 
-const props = defineProps({
+const props = withDefaults(defineProps<{
   /** 消息对象 { role, content, sources?, kbId?, kbName?, chatId?, feedback?, feedbackComment? } */
-  message: { type: Object, required: true },
+  message: ChatMessage
   /** 是否正在流式输出（决定 Markdown 实时渲染的节流与代码围栏补全） */
-  streaming: { type: Boolean, default: false }
+  streaming?: boolean
+}>(), {
+  streaming: false
 })
 
-const emit = defineEmits(['feedback'])
+const emit = defineEmits<{
+  feedback: [value: number, comment: string]
+}>()
 
 /** 是否为用户消息 */
 const isUser = computed(() => props.message.role === 'user')
@@ -141,11 +146,11 @@ const avatarStyle = computed(() => ({
  * 渲染结果：{ html, citeMap }
  * citeMap 记录每个来源第一次被引用时的整块文本，用于在原文里定位片段
  */
-const rendered = ref({ html: '', citeMap: {} })
+const rendered = ref<RenderResult>({ html: '', citeMap: {} })
 
 /** 流式渲染节流间隔：每个 token 都重排整篇 Markdown 会明显掉帧 */
 const STREAM_RENDER_INTERVAL = 80
-let renderTimer = null
+let renderTimer: ReturnType<typeof setTimeout> | null = null
 
 /** 立即按当前内容渲染 */
 function doRender() {
@@ -164,7 +169,7 @@ watch(
   [() => props.message.content, () => props.message.sources, () => props.streaming],
   () => {
     if (!props.streaming) {
-      clearTimeout(renderTimer)
+      if (renderTimer) clearTimeout(renderTimer)
       renderTimer = null
       doRender()
       return
@@ -178,18 +183,23 @@ watch(
   { immediate: true }
 )
 
-onBeforeUnmount(() => clearTimeout(renderTimer))
+onBeforeUnmount(() => {
+  if (renderTimer) clearTimeout(renderTimer)
+})
 
 /** 点击回答中的来源角标：事件委托，避免给每个角标单独挂监听 */
-function onContentClick(e) {
-  const badge = e.target.closest?.(`.${CITE_CLASS}`)
+function onContentClick(e: MouseEvent) {
+  const target = e.target as HTMLElement | null
+  const badge = target?.closest(`.${CITE_CLASS}`) as HTMLElement | null
   if (!badge) return
-  openSource(Number(badge.dataset.cite))
+  const cite = badge.dataset.cite
+  if (!cite) return
+  openSource(Number(cite))
 }
 
 /** 溯源抽屉 */
 const sourceVisible = ref(false)
-const activeSource = ref(null)
+const activeSource = ref<(SourceDoc & { index: number }) | null>(null)
 
 /** 当前来源在答案中被引用的那段文本 */
 const activeSentence = computed(() =>
@@ -237,11 +247,11 @@ const highlightedContent = computed(() => {
 })
 
 /** 打开溯源抽屉 */
-function openSource(index) {
+function openSource(index: number) {
   const src = (props.message.sources || []).find((s) => s.index === index)
     || props.message.sources?.[index - 1]
   if (!src) return
-  activeSource.value = { index, ...src }
+  activeSource.value = Object.assign({ index }, src)
   sourceVisible.value = true
 }
 

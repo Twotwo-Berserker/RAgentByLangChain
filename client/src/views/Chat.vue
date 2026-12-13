@@ -105,7 +105,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 智能问答对话页面
  * 左侧选择知识库，右侧进行对话
@@ -119,18 +119,19 @@ import { Promotion, Loading, Monitor, Delete, ArrowDown } from '@element-plus/ic
 import { getAllKB } from '../api/knowledge'
 import { useChatStore } from '../stores/chat'
 import ChatMessage from '../components/ChatMessage.vue'
+import type { KnowledgeBase } from '../types'
 
 const chatStore = useChatStore()
 const { messages, asking } = storeToRefs(chatStore)
 
 /** 知识库列表 */
-const kbList = ref([])
+const kbList = ref<KnowledgeBase[]>([])
 /** 当前选中的知识库 */
-const selectedKb = ref(null)
+const selectedKb = ref<KnowledgeBase | null>(null)
 /** 当前输入的问题 */
 const question = ref('')
 /** 消息列表DOM引用 */
-const messagesRef = ref(null)
+const messagesRef = ref<HTMLDivElement | null>(null)
 
 /** 是否仍在等待首个回答片段（用于显示"思考中"提示） */
 const thinking = computed(() => {
@@ -164,7 +165,7 @@ async function loadKBList() {
  * 只影响后续提问的检索范围，已有对话保留（由 store 保证），
  * 因此切换知识库后可以直接追问，不必担心历史问答被清掉
  */
-function selectKb(kb) {
+function selectKb(kb: KnowledgeBase) {
   if (selectedKb.value?.id === kb.id) return
   selectedKb.value = kb
   chatStore.selectKb(kb)
@@ -221,7 +222,7 @@ async function sendQuestion() {
 }
 
 /** 提交反馈（赞 / 踩） */
-async function handleFeedback(index, value, comment) {
+async function handleFeedback(index: number, value: number, comment: string) {
   try {
     await chatStore.sendFeedback(index, value, comment)
     if (value === 1) ElMessage.success('感谢反馈，已标记为有帮助')

@@ -3,7 +3,7 @@
   <router-view />
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 根组件
  * 所有页面通过Vue Router渲染到此处

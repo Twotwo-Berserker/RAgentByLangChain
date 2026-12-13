@@ -2,9 +2,9 @@
  * Vue Router路由配置
  * 定义页面路由和导航守卫（权限控制）
  */
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 
-const routes = [
+const routes: RouteRecordRaw[] = [
   {
     path: '/login',
     name: 'Login',
@@ -64,7 +64,7 @@ const router = createRouter({
 // 全局前置守卫：登录和权限检查
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
-  const userInfo = JSON.parse(localStorage.getItem('userInfo') || 'null')
+  const userInfo = JSON.parse(localStorage.getItem('userInfo') || 'null') as { role?: string } | null
 
   // 未登录且不是登录页，跳转登录
   if (!token && to.path !== '/login') {

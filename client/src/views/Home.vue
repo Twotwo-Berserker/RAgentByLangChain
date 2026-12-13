@@ -150,7 +150,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 /**
  * 管理员首页
  * 展示统计卡片和ECharts图表（提问趋势折线图 + 知识库文档占比饼图）
@@ -160,10 +160,12 @@ import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 // 渲染器打进产物（实测该路由分包 1.1MB / gzip 367kB）。这里只注册本页真正用到的
 // 折线图、饼图与 tooltip/grid/legend 三个组件，其余交给 tree-shaking 剔除。
 import * as echarts from 'echarts/core'
+import type { EChartsType } from 'echarts/core'
 import { LineChart, PieChart } from 'echarts/charts'
 import { TooltipComponent, GridComponent, LegendComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { getOverview } from '../api/stats'
+import type { OverviewStats } from '../types'
 
 echarts.use([
   LineChart,
@@ -175,7 +177,7 @@ echarts.use([
 ])
 
 /** 统计数据 */
-const stats = reactive({
+const stats = reactive<OverviewStats>({
   user_count: 0,
   kb_count: 0,
   doc_count: 0,
@@ -204,10 +206,10 @@ const stats = reactive({
 })
 
 /** 图表DOM引用 */
-const trendChartRef = ref(null)
-const pieChartRef = ref(null)
-let trendChart = null
-let pieChart = null
+const trendChartRef = ref<HTMLDivElement | null>(null)
+const pieChartRef = ref<HTMLDivElement | null>(null)
+let trendChart: EChartsType | null = null
+let pieChart: EChartsType | null = null
 
 /** 加载统计数据 */
 async function loadStats() {
